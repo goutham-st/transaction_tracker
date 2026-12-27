@@ -119,14 +119,68 @@ def test_rating_maps_handle_identical_pf_scores():
     assert team_ratings == {"1": 0.0, "2": 0.0}
 
 
-def test_rating_maps_average_weekly_pf_z_scores():
+def test_rating_maps_apply_recency_weights_and_regression(monkeypatch):
+    monkeypatch.setattr(analytics, "GAMMA", 0.5)
     ratings, team_ratings = analytics.get_rating_maps(
-        2,
-        {"1": [1.0, 1.0], "2": [-1.0, -1.0]},
+        3,
+        {
+            "early": [1.0, 0.0, 0.0],
+            "recent": [0.0, 0.0, 1.0],
+        },
+        0.5,
+        0,
     )
 
-    assert ratings == {"1": 1.0, "2": -1.0}
+    assert ratings == {"early": 1 / 7, "recent": 4 / 7}
     assert team_ratings == ratings
+
+
+def test_prediction_regression_is_separate_from_power_ranking(monkeypatch):
+    monkeypatch.setattr(analytics, "GAMMA", 0.5)
+    weekly_z = {
+        "early": [1.0, 0.0, 0.0],
+        "recent": [0.0, 0.0, 1.0],
+    }
+
+    power_ratings, _ = analytics.get_rating_maps(3, weekly_z, 0.5, 0)
+    prediction_ratings, _ = analytics.get_rating_maps(3, weekly_z, 0.5, 1)
+
+    assert power_ratings == {"early": 1 / 7, "recent": 4 / 7}
+    assert prediction_ratings == {"early": 3 / 28, "recent": 3 / 7}
+
+
+def test_backtest_compares_equal_and_recency_weights_without_lookahead(monkeypatch):
+    monkeypatch.setattr(
+        analytics,
+        "fetch_matchups",
+        lambda league_id, week: [
+            {"matchup_id": 1, "roster_id": 1},
+            {"matchup_id": 1, "roster_id": 2},
+        ] if week == 3 else [],
+    )
+    team_history = {
+        "3": {
+            "1": {"pf": 101.0},
+            "2": {"pf": 99.0},
+        },
+    }
+    weekly_z = {
+        "1": [1.0, -1.0],
+        "2": [-1.0, 1.0],
+    }
+
+    results = analytics.backtest_win_probabilities(
+        3,
+        team_history,
+        weekly_z,
+        ["1", "2"],
+        recency_gamma=0.5,
+    )
+
+    assert results["equal"]["games"] == 1
+    assert results["equal"]["brier"] == 0.25
+    assert results["recency"]["games"] == 1
+    assert results["recency"]["brier"] > results["equal"]["brier"]
 
 
 def test_momentum_averages_latest_three_pf_z_scores():

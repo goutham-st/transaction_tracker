@@ -23,11 +23,12 @@ if not LEAGUE_ID:
     print("ERROR: LEAGUE_ID environment variable is not set!")
     sys.exit(1)
 
-GAMMA = 0.88
+GAMMA = 0.95
 REGULAR_SEASON_LAST_WEEK = 21
 LAST_WEEK = REGULAR_SEASON_LAST_WEEK
 NUM_SIMS = 10000
-REGRESSION_FACTOR = 1
+REGRESSION_FACTOR = 0
+PREDICTION_REGRESSION_FACTOR = 1
 CURR_WIN_PROB_MATRIX = None
 SLOPE = 1.12
 session = requests.Session()
@@ -346,8 +347,8 @@ def main():
     parser.add_argument("--current-week-probs", action="store_true",
                         help="Get the probabilities for this week's matchups")
     
-    # parser.add_argument("--backtesting", action="store_true",
-    #                     help="Perform backtesting")
+    parser.add_argument("--backtesting", action="store_true",
+                        help="Compare recency-weighted and equal-weight predictions")
     
     parser.add_argument("--momentum", action="store_true",
                         help="Get momentum using last 3 weeks")
@@ -385,100 +386,28 @@ def main():
     teams_list = sorted(rosters.keys(), key=int)
     team_index = {team: i for i, team in enumerate(teams_list)}
 
-    # if args.backtesting:
-        
-    #     bt_correct = bt_total = total_underdog_games = upsets = 0
-    #     bt_brier = 0.0
-
-    #     buckets = {
-    #         (0.50, 0.55): [],
-    #         (0.55, 0.60): [],
-    #         (0.60, 0.65): [],
-    #         (0.65, 0.70): [],
-    #         (0.70, 0.75): [],
-    #         (0.75, 1.01): []
-    #     }
-
-    #     wpm_map = {}
-    #     weekly_z = defaultdict(list)
-
-    #     for week in range(1, current_week):
-            
-    #         rating_map = get_weekly_arrays_for_week(team_history, weekly_z, week)
-    #         wpm = get_wpm(teams_list, rating_map)
-    #         wpm_map[week] = wpm
-
-    #         if week >= 2:
-    #             matchup_map = defaultdict(list)
-    #             for team in fetch_matchups(LEAGUE_ID, week):
-    #                 matchup_map[team['matchup_id']].append(team_index[str(team['roster_id'])])
-    #             games = list(matchup_map.values())          # predict Week N+1
-
-    #             wpm = wpm_map[week - 1]  # ratings BEFORE the game
-    #             week_data = team_history[str(week)]
-                            
-    #             for i, j in games:
-    #                 # predicted probability at the time
-    #                 p = wpm[i,j]
-
-    #                 pfA = week_data[teams_list[i]]['pf']
-    #                 pfB = week_data[teams_list[j]]['pf']
-
-    #                 # actual outcome
-    #                 actual = 1 if pfA > pfB else 0
-
-    #                 # accuracy
-    #                 pred_winner = i if p >= 0.5 else j
-    #                 actual_winner = i if actual == 1 else j
-    #                 if pred_winner == actual_winner:
-    #                     bt_correct += 1
-    #                 bt_total += 1
-
-    #                 if p < 0.5:
-    #                     total_underdog_games += 1
-    #                     if actual_winner == i:
-    #                         upsets += 1
-
-    #                 # Brier contribution
-    #                 bt_brier += (p - actual)**2
-
-    #                 # Bucket
-    #                 for (low, high) in buckets:
-    #                     if low <= p < high:
-    #                         buckets[(low, high)].append((p,actual))
-    #                         break
-    #                     elif low <= 1 - p < high:
-    #                         buckets[(low, high)].append((1-p,1-actual))
-    #                         break
-
-    #     # final metrics
-    #     bt_accuracy = bt_correct / bt_total
-    #     bt_brier_score = bt_brier / bt_total
-
-    #     print("Backtest accuracy:", bt_accuracy)
-    #     print("Backtest Brier:", bt_brier_score)
-    #     print("Calibration buckets:")
-    #     for (low, high), outcomes in buckets.items():
-    #         if outcomes:
-    #            avg_pred = sum(q for q, _ in outcomes) / len(outcomes)
-    #            avg_actual = sum(a for _, a in outcomes) / len(outcomes)
-    #            print(f"{low:.2f}-{high:.2f}: pred={avg_pred:.3f}, actual={avg_actual:.3f}, n={len(outcomes)}")
-
-    #     if total_underdog_games > 0:
-    #         upset_frequency = upsets / total_underdog_games
-    #     else:
-    #         upset_frequency = 0
-
-    #     print("Upset frequency:", upset_frequency)
-        
     weekly_z, ewtd = get_weekly_arrays(team_history, completed_weeks)
+
+    if args.backtesting:
+        backtest_results = backtest_win_probabilities(
+            completed_weeks,
+            team_history,
+            weekly_z,
+            teams_list,
+            GAMMA,
+        )
+        print_backtest_results(backtest_results, GAMMA)
 
     if args.versus_median:
 
         completed_weeks = clamp_week(completed_weeks, REGULAR_SEASON_LAST_WEEK)
 
         median_wins = {
-            team: sum(1 for win in ewtd[team] if win > 0.5) + actual_wins[team]
+            team: sum(
+                1
+                for win in ewtd[team][:completed_weeks]
+                if win > 0.5
+            ) + actual_wins[team]
             for team in actual_wins
         }
         total_pf = {
@@ -493,21 +422,44 @@ def main():
             median_wins,
             key=lambda team: (-median_wins[team], -total_pf[team], str(team)),
         )
+        actual_wins_sorted = sorted(
+            actual_wins,
+            key=lambda team: (-actual_wins[team], -total_pf[team], str(team)),
+        )
+        actual_rank_map = {
+            team: rank
+            for rank, team in enumerate(actual_wins_sorted, start=1)
+        }
+        median_rank_map = {
+            team: rank
+            for rank, team in enumerate(median_wins_sorted, start=1)
+        }
         team_width = max(len(rosters[team]) for team in median_wins_sorted)
         pf_width = max(len(f"{total_pf[team]:.2f}") for team in median_wins_sorted)
         record_width = max(
             len(format_record(median_wins[team], completed_weeks * 2))
             for team in median_wins_sorted
         )
+        rank_width = max(
+            [len("Rank (Orig)")] + [
+                len(f"{rank} ({actual_rank_map[team]})")
+                for rank, team in (
+                    (median_rank_map[team], team)
+                    for team in median_wins_sorted
+                )
+            ]
+        )
         print("Versus median record:")
         print(
-            f"{'Team':<{team_width}} | {'Orig':>{record_width}} -> "
+            f"{'Rank (Orig)':<{rank_width}} | {'Team':<{team_width}} | "
+            f"{'Orig':>{record_width}} -> "
             f"{'Median':<{record_width}} | {'Total PF':>{pf_width}}"
         )
         for team in median_wins_sorted:
             median_record = format_record(median_wins[team], completed_weeks * 2)
             actual_record = format_record(actual_wins[team], completed_weeks)
             print(
+                f"{str(median_rank_map[team]) + ' (' + str(actual_rank_map[team]) + ')':<{rank_width}} | "
                 f"{rosters[team]:<{team_width}} | "
                 f"{actual_record:>{record_width}} -> {median_record:<{record_width}} | "
                 f"{total_pf[team]:>{pf_width}.2f}"
@@ -533,7 +485,10 @@ def main():
             print(f"{team}: {m}")
 
     power_ranking_map, curr_team_rating_map = get_rating_maps(
-        completed_weeks, weekly_z
+        completed_weeks,
+        weekly_z,
+        GAMMA,
+        REGRESSION_FACTOR,
     )
 
     if args.strength_of_schedule:
@@ -576,7 +531,13 @@ def main():
         }
         plot_rating_versus_luck(rosters, luck, power_ranking_map)
     
-    CURR_WIN_PROB_MATRIX = get_wpm(teams_list,curr_team_rating_map)
+    _, prediction_rating_map = get_rating_maps(
+        completed_weeks,
+        weekly_z,
+        GAMMA,
+        PREDICTION_REGRESSION_FACTOR,
+    )
+    CURR_WIN_PROB_MATRIX = get_wpm(teams_list, prediction_rating_map)
 
     if args.simulate_season:
         remaining_schedule = get_remaining_schedule(current_week, team_index)
@@ -611,14 +572,24 @@ def main():
         remaining_schedule = get_remaining_schedule(current_week,team_index,current_week)
         print_week_win_probs(remaining_schedule,rosters,current_week,teams_list)
 
-def get_rating_maps(completed_weeks, weekly_pf_z):
+def get_rating_maps(completed_weeks, weekly_pf_z, gamma=None, regression_factor=None):
     power_ranking_map = {}
     curr_team_rating_map = {}
+    if gamma is None:
+        gamma = GAMMA
+    if regression_factor is None:
+        regression_factor = REGRESSION_FACTOR
 
     for team, pf_scores in weekly_pf_z.items():
         weeks_to_score = min(int(completed_weeks), len(pf_scores))
         if weeks_to_score:
-            rating = mean(pf_scores[:weeks_to_score])
+            weights = get_recency_weights(weeks_to_score, gamma)
+            rating = get_rating(
+                weeks_to_score,
+                weights,
+                pf_scores[:weeks_to_score],
+                regression_factor,
+            )
         else:
             rating = 0.0
 
@@ -659,6 +630,103 @@ def get_wpm(teams_list, rating_map, platt_model=None):
     np.fill_diagonal(calibrated, 0.5)
     return calibrated
 
+def backtest_win_probabilities(
+    completed_weeks,
+    team_history,
+    weekly_z,
+    teams_list,
+    recency_gamma,
+):
+    strategy_gammas = {"equal": 1.0, "recency": recency_gamma}
+    game_results = {strategy: [] for strategy in strategy_gammas}
+    team_index = {team: index for index, team in enumerate(teams_list)}
+
+    for target_week in range(2, completed_weeks + 1):
+        probability_matrices = {}
+        for strategy, gamma in strategy_gammas.items():
+            _, rating_map = get_rating_maps(
+                target_week - 1,
+                weekly_z,
+                gamma,
+                PREDICTION_REGRESSION_FACTOR,
+            )
+            probability_matrices[strategy] = get_wpm(teams_list, rating_map)
+
+        matchups_by_id = defaultdict(list)
+        for matchup in fetch_matchups(LEAGUE_ID, target_week):
+            matchup_id = matchup.get("matchup_id")
+            roster_id = str(matchup.get("roster_id"))
+            if matchup_id is not None and roster_id in team_index:
+                matchups_by_id[matchup_id].append(roster_id)
+
+        week_data = team_history.get(str(target_week), {})
+        for matchup_teams in matchups_by_id.values():
+            if len(matchup_teams) != 2:
+                continue
+
+            team_a, team_b = matchup_teams
+            if team_a not in week_data or team_b not in week_data:
+                continue
+
+            points_a = week_data[team_a].get("pf")
+            points_b = week_data[team_b].get("pf")
+            if points_a is None or points_b is None:
+                continue
+            actual = 0.5 if points_a == points_b else float(points_a > points_b)
+
+            for strategy, matrix in probability_matrices.items():
+                probability = matrix[team_index[team_a], team_index[team_b]]
+                game_results[strategy].append((probability, actual))
+
+    results = {}
+    for strategy, games in game_results.items():
+        if not games:
+            results[strategy] = {"games": 0, "brier": None, "log_loss": None}
+            continue
+
+        brier_scores = [(probability - actual) ** 2 for probability, actual in games]
+        log_losses = []
+        for probability, actual in games:
+            probability = min(max(probability, 1e-15), 1 - 1e-15)
+            log_losses.append(
+                -(
+                    actual * math.log(probability)
+                    + (1 - actual) * math.log(1 - probability)
+                )
+            )
+
+        results[strategy] = {
+            "games": len(games),
+            "brier": mean(brier_scores),
+            "log_loss": mean(log_losses),
+        }
+
+    return results
+
+def print_backtest_results(results, recency_gamma):
+    print(f"Walk-forward win-probability backtest (GAMMA={recency_gamma:.2f})")
+    for strategy, label in (
+        ("equal", "Equal weights"),
+        ("recency", f"Recency weights (GAMMA={recency_gamma:.2f})"),
+    ):
+        metrics = results[strategy]
+        if metrics["games"] == 0:
+            print(f"{label}: no completed matchups available")
+            continue
+        print(
+            f"{label}: games={metrics['games']}, "
+            f"Brier={metrics['brier']:.4f}, "
+            f"log loss={metrics['log_loss']:.4f}"
+        )
+
+    equal_brier = results["equal"]["brier"]
+    recency_brier = results["recency"]["brier"]
+    if equal_brier is not None and recency_brier is not None:
+        delta = recency_brier - equal_brier
+        print(f"Recency minus equal Brier: {delta:+.4f} (lower is better)")
+        if math.isclose(recency_gamma, 1.0):
+            print("GAMMA=1.00 makes the two weighting strategies identical.")
+
 def get_weekly_arrays_for_week(team_history, weekly_z, week):
     week_data = team_history[str(week)]
 
@@ -681,13 +749,17 @@ def get_weekly_arrays_for_week(team_history, weekly_z, week):
         rating_map[team] = get_rating(n, weights, z_list)
     return rating_map
 
-def get_rating(n, weights, z_list):
+def get_rating(n, weights, z_list, regression_factor=None):
     weighted = sum(v * w for v, w in zip(z_list, weights))
-    regressed = weighted * n / (n + REGRESSION_FACTOR)
+    if regression_factor is None:
+        regression_factor = REGRESSION_FACTOR
+    regressed = weighted * n / (n + regression_factor)
     return regressed
 
-def get_recency_weights(n):
-    raw_weights = [GAMMA ** (n - 1 - i) for i in range(n)]
+def get_recency_weights(n, gamma=None):
+    if gamma is None:
+        gamma = GAMMA
+    raw_weights = [gamma ** (n - 1 - i) for i in range(n)]
     total = sum(raw_weights)
     weights = [w / total for w in raw_weights]
     return weights
