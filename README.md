@@ -7,7 +7,7 @@ This repository contains a Discord bot for monitoring Sleeper fantasy basketball
 - **!pickups Command**: Displays a formatted summary of pickups tracked for the current week
 - **Quick Drop Filter**: Ignores pickups where the player is dropped within 5 minutes
 - **Weekly Pickup Limits**: Tracks pickups per team and sends alerts when a roster reaches or exceeds its weekly limit of 3 pickups
-- **Analytics CLI**: Includes weekly data updates, power rankings, season simulations, current-week estimates, and other league insights
+- **Analytics CLI**: Includes weekly data updates, power rankings, season simulations, current-week estimates, backtesting, and other league insights
 - **Error Resilience**: Uses timeout protection and graceful error handling around Sleeper API calls
 
 ## Project Architecture
@@ -38,11 +38,12 @@ The analytics script supports several CLI modes, including:
 - `--simulate-season` to run a season simulation
 - `--playoff-mode` to explicitly include playoff outcome simulation
 - `--current-week-probs` to show model-estimated probabilities for current matchups
+- `--backtesting` to compare configured recency-weighted predictions against equal-weight predictions on completed matchups
 - `--momentum`, `--parity`, `--strength-of-schedule`, and `--versus-median` for additional analysis views
 
-Backtesting is currently disabled. Power rankings average per-week standardized PF scores, with each completed week weighted equally. Momentum averages PF scores over the latest three completed weeks.
+Power rankings and predictions use per-week standardized PF scores, weighted according to `GAMMA` (set to `1` for equal weights). Backtesting uses a walk-forward comparison: each historical matchup is predicted using only earlier weeks, with Brier score and log loss reported for the configured `GAMMA` and equal weights. Momentum averages PF scores over the latest three completed weeks.
 
-Win probabilities and season simulations are estimates based on those ratings; the probability model has not been calibrated against historical outcomes.
+Win probabilities and season simulations are estimates based on those ratings. Backtesting provides historical predictive scores but does not automatically calibrate model parameters.
 
 ## Technical Details
 - **Language**: Python 3.11
