@@ -228,9 +228,6 @@ def simulate_season(teams_list, schedule, actual_wins,scores,playoffMode=False):
     expected_wins_acc = np.zeros(len(teams_list), dtype=int)
     seed_counts = np.zeros((len(teams_list),len(teams_list)), dtype=int)
     championship_counts = np.zeros(len(teams_list), dtype=int)
-    finals_counts = np.zeros(len(teams_list), dtype=int)
-    # not currently being used
-    semis_counts = np.zeros(len(teams_list), dtype=int)
     toilet_counts = np.zeros(len(teams_list), dtype=int)
     finals_matchups = defaultdict(int)
     toilet_matchups = defaultdict(int)
@@ -253,7 +250,12 @@ def simulate_season(teams_list, schedule, actual_wins,scores,playoffMode=False):
         for seed, team_idx in enumerate(order_idx):
             seed_counts[team_idx,seed] += 1
 
-        simulate_playoffs(championship_counts, finals_counts, semis_counts, order_idx[:8], finals_matchups, playoffMode)
+        simulate_playoffs(
+            championship_counts,
+            order_idx[:8],
+            finals_matchups,
+            playoffMode,
+        )
         simulate_toilet_bowl(toilet_counts, order_idx[8:], toilet_matchups, playoffMode)
 
     return seed_counts, expected_wins_acc, championship_counts, toilet_counts, finals_matchups, toilet_matchups
@@ -281,7 +283,7 @@ def simulate_toilet_bowl(toilet_counts, toilet_teams, toilet_matchups, manual=Tr
     toilet_king = toilet_semi_2 if r() < wp[toilet_semi_1,toilet_semi_2] else toilet_semi_1
     toilet_counts[toilet_king] += 1
 
-def simulate_playoffs(championship_counts, finals_counts, semis_counts, playoff_teams, finals_matchups, manual=True):
+def simulate_playoffs(championship_counts, playoff_teams, finals_matchups, manual=True):
     wp = CURR_WIN_PROB_MATRIX
     r = random
     pt = playoff_teams
@@ -297,15 +299,8 @@ def simulate_playoffs(championship_counts, finals_counts, semis_counts, playoff_
         quarter_winner_3 = pt[2]
         quarter_winner_4 = pt[3]
 
-    semis_counts[quarter_winner_1] += 1
-    semis_counts[quarter_winner_2] += 1
-    semis_counts[quarter_winner_3] += 1
-    semis_counts[quarter_winner_4] += 1
-
     semi_winner_1 = quarter_winner_1 if r() < wp[quarter_winner_1,quarter_winner_4] else quarter_winner_4
-    finals_counts[semi_winner_1] += 1
     semi_winner_2 = quarter_winner_2 if r() < wp[quarter_winner_2,quarter_winner_3] else quarter_winner_3
-    finals_counts[semi_winner_2] += 1
 
     finals_matchups[frozenset((semi_winner_1,semi_winner_2))] += 1
     champion = semi_winner_1 if r() < wp[semi_winner_1,semi_winner_2] else semi_winner_2
@@ -341,6 +336,9 @@ def main():
     parser.add_argument("--simulate-season", action="store_true",
                         help="Run full season simulation")
 
+    parser.add_argument("--plot-seed-heatmap", action="store_true",
+                        help="Plot projected seed distributions (requires --simulate-season)")
+
     parser.add_argument("--playoff-mode", action="store_true",
                         help="Include playoff outcome simulation")
     
@@ -363,6 +361,9 @@ def main():
                         help="Get team records if vs. median")
 
     args = parser.parse_args()
+
+    if args.plot_seed_heatmap and not args.simulate_season:
+        parser.error("--plot-seed-heatmap requires --simulate-season")
 
     if len(sys.argv) == 1:
         parser.print_help(sys.stderr) # Print the help message to standard error
@@ -542,9 +543,15 @@ def main():
     if args.simulate_season:
         remaining_schedule = get_remaining_schedule(current_week, team_index)
         seed_counts, expected_wins_acc, championship_odds, toilet_odds,finals_matchups,toilet_matchups = simulate_season(teams_list, remaining_schedule, actual_wins, scores, args.playoff_mode)
+        expected_wins = expected_wins_acc / NUM_SIMS
+        expected_wins_sorted = np.argsort(expected_wins)[::-1]
+        print("Expected Wins:")
+        for idx in expected_wins_sorted:
+            print(f"{rosters[teams_list[idx]]}: {expected_wins[idx]:.2f}-{(REGULAR_SEASON_LAST_WEEK - expected_wins[idx]):.2f}")
+
         champ_probs = championship_odds / NUM_SIMS
         champ_sorted_idx = np.argsort(champ_probs)[::-1]
-        print("Championship Odds:")
+        print("\nChampionship Odds:")
         for idx in champ_sorted_idx[:8]:
             team_id = teams_list[idx]
             team_name = rosters[team_id]
@@ -558,15 +565,25 @@ def main():
             team_name = rosters[team_id]
             print(f"{team_name}: {toilet_probs[idx]:.2%}")
 
-        # print("\nLikeliest Championship Matchups:")
-        # for pair, count in sorted(finals_matchups.items(), key=lambda x: x[1], reverse=True):
-        #     a, b = tuple(pair)
-        #     print(f"{rosters[teams_list[a]]} vs {rosters[teams_list[b]]}: {(count/NUM_SIMS):.2%}")
+        print_likeliest_matchups(
+            "Championship",
+            finals_matchups,
+            teams_list,
+            rosters,
+        )
+        print_likeliest_matchups(
+            "Toilet King",
+            toilet_matchups,
+            teams_list,
+            rosters,
+        )
 
-        # print("\nLikeliest Toilet King Matchups:")
-        # for pair, count in sorted(toilet_matchups.items(), key=lambda x: x[1], reverse=True):
-        #     a, b = tuple(pair)
-        #     print(f"{rosters[teams_list[a]]} vs {rosters[teams_list[b]]}: {(count/NUM_SIMS):.2%}")
+        if args.plot_seed_heatmap:
+            seed_probabilities = {
+                rosters[team_id]: seed_counts[index] / NUM_SIMS
+                for index, team_id in enumerate(teams_list)
+            }
+            plot_seed_heatmap(seed_probabilities, current_week)
 
     if args.current_week_probs:
         remaining_schedule = get_remaining_schedule(current_week,team_index,current_week)
@@ -768,18 +785,32 @@ def expected_seed(prob_array):
     seeds = np.arange(1, len(prob_array) + 1)
     return np.sum(prob_array * seeds)
 
+def print_likeliest_matchups(label, matchup_counts, teams_list, rosters, display_count=4):
+    print(f"\nLikeliest {label} Matchups:")
+    sorted_matchups = sorted(
+        matchup_counts.items(),
+        key=lambda item: (-item[1], tuple(sorted(item[0]))),
+    )
+    for pair, count in sorted_matchups[:display_count]:
+        team_a, team_b = sorted(pair)
+        print(
+            f"{rosters[teams_list[team_a]]} vs "
+            f"{rosters[teams_list[team_b]]}: {count / NUM_SIMS:.2%}"
+        )
+
 def plot_seed_heatmap(seed_map,current_week):
     teams = sorted(seed_map.keys(), key=lambda team: expected_seed(seed_map[team]))
     data = np.array([seed_map[t] for t in teams])
+    seed_numbers = range(1, data.shape[1] + 1)
 
     plt.figure(figsize=(12, 8))
     plt.imshow(data, aspect="auto", cmap="Blues")
 
     plt.colorbar(label="Probability")
-    plt.xticks(range(16), range(1, 17))
-    plt.yticks(range(16), teams)
+    plt.xticks(range(len(seed_numbers)), seed_numbers)
+    plt.yticks(range(len(teams)), teams)
 
-    plt.title(f"Seed Distribution Heatmap Before Week {current_week}")
+    plt.title(f"Projected Seed Distribution (Week {current_week})")
     plt.xlabel("Seed")
     plt.ylabel("Team")
     plt.tight_layout()

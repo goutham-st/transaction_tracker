@@ -249,6 +249,74 @@ def test_seed_delta_summary_counts_improvements():
     assert average_delta == 0
 
 
+def test_plot_seed_heatmap_supports_non_16_team_leagues(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(analytics.plt, "figure", lambda **kwargs: None)
+    monkeypatch.setattr(
+        analytics.plt,
+        "imshow",
+        lambda data, **kwargs: captured.update(data=data),
+    )
+    monkeypatch.setattr(analytics.plt, "colorbar", lambda **kwargs: None)
+    monkeypatch.setattr(
+        analytics.plt,
+        "xticks",
+        lambda positions, labels: captured.update(
+            x_positions=list(positions),
+            x_labels=list(labels),
+        ),
+    )
+    monkeypatch.setattr(
+        analytics.plt,
+        "yticks",
+        lambda positions, labels: captured.update(
+            y_positions=list(positions),
+            y_labels=list(labels),
+        ),
+    )
+    monkeypatch.setattr(analytics.plt, "title", lambda title: captured.update(title=title))
+    monkeypatch.setattr(analytics.plt, "xlabel", lambda label: None)
+    monkeypatch.setattr(analytics.plt, "ylabel", lambda label: None)
+    monkeypatch.setattr(analytics.plt, "tight_layout", lambda: None)
+    monkeypatch.setattr(analytics.plt, "show", lambda: None)
+
+    analytics.plot_seed_heatmap(
+        {"Team A": [0.8, 0.2], "Team B": [0.2, 0.8]},
+        current_week=4,
+    )
+
+    assert captured["data"].shape == (2, 2)
+    assert captured["x_positions"] == [0, 1]
+    assert captured["x_labels"] == [1, 2]
+    assert captured["y_labels"] == ["Team A", "Team B"]
+    assert captured["title"] == "Projected Seed Distribution (Week 4)"
+
+
+def test_likeliest_matchups_prints_counts_in_deterministic_order(monkeypatch, capsys):
+    monkeypatch.setattr(analytics, "NUM_SIMS", 10)
+
+    analytics.print_likeliest_matchups(
+        "Championship",
+        {
+            frozenset((1, 0)): 3,
+            frozenset((2, 0)): 3,
+        },
+        ["team_a", "team_b", "team_c"],
+        {
+            "team_a": "Alpha",
+            "team_b": "Bravo",
+            "team_c": "Charlie",
+        },
+    )
+
+    assert capsys.readouterr().out.splitlines() == [
+        "",
+        "Likeliest Championship Matchups:",
+        "Alpha vs Bravo: 30.00%",
+        "Alpha vs Charlie: 30.00%",
+    ]
+
+
 def test_zero_variance_scores_do_not_produce_nan(tmp_path):
     team_history = {
         "1": {"team_a": {"pf": 100}, "team_b": {"pf": 100}},

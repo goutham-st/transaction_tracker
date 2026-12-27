@@ -35,7 +35,8 @@ The analytics script supports several CLI modes, including:
 - `--update-week` to refresh weekly data
 - `--print-power-rankings` to print current rankings
 - `--plot-luck` to visualize rating vs. luck
-- `--simulate-season` to run a season simulation
+- `--simulate-season` to report projected wins, title/toilet odds, and likely matchups
+- `--plot-seed-heatmap` with `--simulate-season` to plot projected seed distributions
 - `--playoff-mode` to explicitly include playoff outcome simulation
 - `--current-week-probs` to show model-estimated probabilities for current matchups
 - `--backtesting` to compare configured recency-weighted predictions against equal-weight predictions on completed matchups
