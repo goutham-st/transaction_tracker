@@ -1,18 +1,113 @@
 {
-    // Use IntelliSense to learn about possible attributes.
-    // Hover to view descriptions of existing attributes.
-    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Analytics: Versus Median",
+            "name": "Analytics: Update Week",
             "type": "debugpy",
             "request": "launch",
-            "python": "${workspaceFolder}/.venv/bin/python",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--update-week"]
+        },
+        {
+            "name": "Analytics: Power Rankings",
+            "type": "debugpy",
+            "request": "launch",
             "program": "${workspaceFolder}/analytics.py",
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "args": ["--print-power-rankings"]
+        },
+        {
+            "name": "Analytics: Simulate Season",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--simulate-season"]
+        },
+        {
+            "name": "Analytics: Simulate Season with Seed Heatmap",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--simulate-season", "--plot-seed-heatmap"]
+        },
+        {
+            "name": "Analytics: Simulate Season with Playoff Mode",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--simulate-season", "--playoff-mode"]
+        },
+        {
+            "name": "Analytics: Current Week Probabilities",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--current-week-probs"]
+        },
+        {
+            "name": "Analytics: Backtest",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--backtesting"]
+        },
+        {
+            "name": "Analytics: Versus Median",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--versus-median"]
+        },
+        {
+            "name": "Analytics: Luck Plot",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--plot-luck"]
+        },
+        {
+            "name": "Analytics: Momentum",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--momentum"]
+        },
+        {
+            "name": "Analytics: Parity",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--parity"]
+        },
+        {
+            "name": "Analytics: Strength of Schedule",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/analytics.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "args": ["--strength-of-schedule"]
         }
     ]
 }
