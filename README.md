@@ -35,7 +35,7 @@ The analytics script supports several CLI modes, including:
 - `--update-week` to refresh weekly data
 - `--print-power-rankings` to print current rankings
 - `--plot-luck` to visualize rating vs. luck
-- `--simulate-season` to report projected wins, title/toilet odds, and likely matchups
+- `--simulate-season` to report projected wins, playoff/title/toilet odds, and likely matchups
 - `--plot-seed-heatmap` with `--simulate-season` to plot projected seed distributions
 - `--playoff-mode` to explicitly include playoff outcome simulation
 - `--current-week-probs` to show model-estimated probabilities for current matchups
@@ -45,6 +45,7 @@ The analytics script supports several CLI modes, including:
 Power rankings and predictions use per-week standardized PF scores, weighted according to `GAMMA` (set to `1` for equal weights). Backtesting uses a walk-forward comparison: each historical matchup is predicted using only earlier weeks, with Brier score and log loss reported for the configured `GAMMA` and equal weights. Momentum averages PF scores over the latest three completed weeks.
 
 Win probabilities and season simulations are estimates based on those ratings. Backtesting provides historical predictive scores but does not automatically calibrate model parameters.
+Playoff odds are clamped to 0.01%–99.99% to avoid displaying simulated rates as guaranteed.
 
 ## Technical Details
 - **Language**: Python 3.11

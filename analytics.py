@@ -549,6 +549,8 @@ def main():
         for idx in expected_wins_sorted:
             print(f"{rosters[teams_list[idx]]}: {expected_wins[idx]:.2f}-{(REGULAR_SEASON_LAST_WEEK - expected_wins[idx]):.2f}")
 
+        print_playoff_odds(seed_counts, teams_list, rosters)
+
         champ_probs = championship_odds / NUM_SIMS
         champ_sorted_idx = np.argsort(champ_probs)[::-1]
         print("\nChampionship Odds:")
@@ -797,6 +799,19 @@ def print_likeliest_matchups(label, matchup_counts, teams_list, rosters, display
             f"{rosters[teams_list[team_a]]} vs "
             f"{rosters[teams_list[team_b]]}: {count / NUM_SIMS:.2%}"
         )
+
+def print_playoff_odds(seed_counts, teams_list, rosters):
+    playoff_probs = seed_counts[:, :8].sum(axis=1) / NUM_SIMS
+    playoff_probs = np.clip(playoff_probs, 0.0001, 0.9999)
+
+    sorted_indices = sorted(
+        range(len(teams_list)),
+        key=lambda index: (-playoff_probs[index], rosters[teams_list[index]]),
+    )
+
+    print("\nPlayoff Odds:")
+    for index in sorted_indices:
+        print(f"{rosters[teams_list[index]]}: {playoff_probs[index]:.2%}")
 
 def plot_seed_heatmap(seed_map,current_week):
     teams = sorted(seed_map.keys(), key=lambda team: expected_seed(seed_map[team]))

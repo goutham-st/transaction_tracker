@@ -2,6 +2,7 @@ from datetime import timedelta, timezone
 import json
 
 import analytics
+import numpy as np
 import tracker
 
 
@@ -314,6 +315,52 @@ def test_likeliest_matchups_prints_counts_in_deterministic_order(monkeypatch, ca
         "Likeliest Championship Matchups:",
         "Alpha vs Bravo: 30.00%",
         "Alpha vs Charlie: 30.00%",
+    ]
+
+
+def test_print_playoff_odds_sums_only_top_eight_seeds(monkeypatch, capsys):
+    monkeypatch.setattr(analytics, "NUM_SIMS", 10)
+
+    analytics.print_playoff_odds(
+        np.array([
+            [3, 3, 3, 0, 0, 0, 0, 0, 1, 0],
+            [1, 1, 1, 0, 0, 0, 0, 0, 0, 7],
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 10],
+        ]),
+        ["team_a", "team_b", "team_c"],
+        {
+            "team_a": "Alpha",
+            "team_b": "Bravo",
+            "team_c": "Charlie",
+        },
+    )
+
+    assert capsys.readouterr().out.splitlines() == [
+        "",
+        "Playoff Odds:",
+        "Alpha: 90.00%",
+        "Bravo: 30.00%",
+        "Charlie: 0.01%",
+    ]
+
+
+def test_print_playoff_odds_clamps_zero_and_full_simulation_rates(monkeypatch, capsys):
+    monkeypatch.setattr(analytics, "NUM_SIMS", 10)
+
+    analytics.print_playoff_odds(
+        np.array([
+            [10, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 10],
+        ]),
+        ["team_a", "team_b"],
+        {"team_a": "Bingururu", "team_b": "Team B"},
+    )
+
+    assert capsys.readouterr().out.splitlines() == [
+        "",
+        "Playoff Odds:",
+        "Bingururu: 99.99%",
+        "Team B: 0.01%",
     ]
 
 
